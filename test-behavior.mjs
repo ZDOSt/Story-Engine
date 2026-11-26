@@ -16754,6 +16754,48 @@ const tests = [
       );
       assert.equal(claimedRibbonReport.finalNarrativeHandoff.resolutionPacket.ItemUse.Available, 'Y');
 
+      // An item the narrator described earlier stays available after the scene has tracked items of
+      // its own. The scan used to collapse to the most recent message once scene items initialised,
+      // which made every object described before the last reply invisible.
+      const olderItem = (assistantText, laterText, userText, item) => runDeterministicEngines(
+        baseLedger({
+          resolutionEngine: {
+            identifyGoal: 'Pick it up',
+            identifyChallenge: 'nothing',
+            explicitMeans: userText,
+            itemUse: { attempted: true, item, naturalAvailability: 'unknown' },
+            identifyTargets: { ActionTargets: [], OppTargets: { NPC: [], ENV: [] }, BenefitedObservers: [], HarmedObservers: [] },
+            rollNeeded: false,
+          },
+        }),
+        {},
+        {
+          chat: [
+            { is_user: false, is_assistant: true, mes: assistantText },
+            { is_user: true, mes: 'I look around.' },
+            { is_user: false, is_assistant: true, mes: laterText },
+            { is_user: true, mes: userText },
+          ],
+          chatMetadata: {
+            structuredPreflightTracker: {
+              npcs: {},
+              user: {},
+              sceneItems: { initialized: true, items: [{ name: 'seam', location: 'back wall' }] },
+            },
+          },
+        },
+        'normal',
+        {},
+      );
+      const olderItemReport = olderItem(
+        'The pizza box lies on the stone beside it, lid flipped back, steam rising from the cheese.',
+        'The embers settle. Nothing moves.',
+        'I walk over to where the pizza box is, and pick it up.',
+        'pizza box',
+      );
+      assert.equal(olderItemReport.finalNarrativeHandoff.resolutionPacket.ItemUse.Available, 'Y');
+      assert.equal(olderItemReport.finalNarrativeHandoff.resolutionPacket.ItemUse.Source, 'scene');
+
       const inventedSwordReport = establishedItem(
         'She looks up from the counter.',
         'I draw my sword and swing it.',

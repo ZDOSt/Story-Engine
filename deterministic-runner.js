@@ -3828,7 +3828,7 @@ function normalizeItemUseForHandoff(value = {}, context = null, audit = null, pl
     // ever saved to gear or inventory. Only the ambient source stays behind the claim, because
     // "a rock would be here" is the loose one.
     const legacySceneMatch = !savedItemMatch && !savedSceneMatch && !oldScenePrecedesItem
-        ? priorAssistantSceneItemMatch(context, item, { latestOnly: currentSceneState.initialized })
+        ? priorAssistantSceneItemMatch(context, item)
         : null;
     const ambientMatch = !savedItemMatch && !savedSceneMatch && !legacySceneMatch && !ownershipClaimed
         ? permittedAmbientItemMatch(item, latestUserText, semanticNaturalAvailability)
