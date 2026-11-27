@@ -30,6 +30,7 @@ export const DEFAULT_WORLD_STATE = Object.freeze({
     weather: Object.freeze({
         condition: 'clear',
         remainingSlots: 2,
+        remainingMinutes: 720,
     }),
     weatherEstablished: false,
 });
@@ -45,6 +46,8 @@ export function normalizeWorldState(value = {}) {
     const timeOfDay = normalizeTimeOfDay(source.timeOfDay) || DEFAULT_WORLD_STATE.timeOfDay;
     const weatherCondition = normalizeWeatherCondition(weather.condition ?? source.weatherCondition) || DEFAULT_WORLD_STATE.weather.condition;
     const weatherRemainingSlots = clampInt(weather.remainingSlots ?? source.weatherRemainingSlots, 0, 8, DEFAULT_WORLD_STATE.weather.remainingSlots);
+    const weatherRemainingMinutes = Math.max(1, Number(weather.remainingMinutes ?? source.weatherRemainingMinutes) || (weatherRemainingSlots * WORLD_SLOT_MINUTES));
+    const weatherPrevious = normalizeWeatherCondition(weather.previousCondition ?? source.weatherPreviousCondition) || null;
     return {
         reputationLocation,
         place,
@@ -68,6 +71,8 @@ export function normalizeWorldState(value = {}) {
         weather: {
             condition: weatherCondition,
             remainingSlots: weatherRemainingSlots,
+            remainingMinutes: weatherRemainingMinutes,
+            previousCondition: weatherPrevious,
         },
         weatherEstablished: normalizeEstablishedFlag(
             source.weatherEstablished ?? source.established?.weather,
@@ -197,6 +202,7 @@ export function applyWorldStateDelta(before = {}, delta = {}, options = {}) {
     }
 
     const beforeClockIndex = worldTimeIndex(next);
+    const beforeClockMinutes = clampInt(next.clockMinutes, 0, WORLD_SLOT_MINUTES - 1, 0);
     const beforeTimeOfDay = next.timeOfDay;
     applyTimeAdvance(next, patch);
     const timeChanged = beforeTimeOfDay !== next.timeOfDay || patch.timeAdvance !== 'none';
@@ -208,6 +214,7 @@ export function applyWorldStateDelta(before = {}, delta = {}, options = {}) {
         next.weather = {
             condition: patch.weatherCondition,
             remainingSlots: clampInt(options.weatherRemainingSlots, 1, 8, DEFAULT_WORLD_STATE.weather.remainingSlots),
+            remainingMinutes: Math.max(1, clampInt(options.weatherRemainingSlots, 1, 8, 2) * WORLD_SLOT_MINUTES),
         };
         next.weatherEstablished = true;
     }
@@ -217,8 +224,20 @@ export function applyWorldStateDelta(before = {}, delta = {}, options = {}) {
         && (patch.weatherTick === 'tick'
             || (patch.weatherTick === 'auto' && (timeChanged || changedPlace || changedReputationLocation)));
     if (shouldTickWeather) {
-        const elapsedSlots = Math.max(1, worldTimeIndex(next) - beforeClockIndex);
-        for (let index = 0; index < elapsedSlots; index += 1) {
+        // Weather is charged in minutes of fiction, not in whole slots, so a two-hour turn can end
+        // a shower that a four-hour slot would have kept raining.
+        const elapsedMinutes = Math.max(
+            1,
+            Math.round((worldTimeIndex(next) - beforeClockIndex) * WORLD_SLOT_MINUTES
+                + (next.clockMinutes - beforeClockMinutes)),
+        );
+        if (next.weather.remainingMinutes === undefined) {
+            next.weather = {
+                ...next.weather,
+                remainingMinutes: Math.max(1, clampInt(next.weather.remainingSlots, 1, 8, 1) * WORLD_SLOT_MINUTES),
+            };
+        }
+        for (let index = 0; index < elapsedMinutes; index += 1) {
             const seedParts = [
                 options.seed || '',
                 next.dayIndex,
@@ -226,13 +245,14 @@ export function applyWorldStateDelta(before = {}, delta = {}, options = {}) {
                 next.reputationLocation,
                 next.place,
                 next.weather.condition,
-                next.weather.remainingSlots,
+                next.weather.remainingMinutes,
             ];
             if (index > 0) seedParts.push(index);
             next.weather = advanceWeatherState(next.weather, {
                 seed: seedParts.join('|'),
             });
         }
+        next.weather.established = true;
         next.weatherEstablished = true;
     }
 
@@ -424,7 +444,7 @@ function applyTimeAdvance(next, patch) {
 }
 
 // How long a slot lasts in fiction. Four hours makes a day feel like a day.
-export const WORLD_SLOT_MINUTES = 240;
+export const WORLD_SLOT_MINUTES = 360;
 
 // How much fiction time a turn costs.
 //
@@ -434,20 +454,25 @@ export const WORLD_SLOT_MINUTES = 240;
 //
 // The rule is read off the resolution packet, which the turn already computed. Nothing here
 // asks the model what time it thinks it is.
+// One real minute is ten minutes of fiction. The rate is the only lever for pacing, so it lives
+// in one place: six real minutes make an hour, and a two and a half hour session is a game day.
+export const REAL_MINUTES_TO_FICTION = 10;
+
+// Longer than this between turns means the player walked away, and fiction should not have moved
+// while nobody was playing. Six minutes is roughly the time it takes to read a reply and think.
+export const IDLE_GAP_MINUTES = 6;
+
 export function turnElapsedMinutes(options = {}) {
-    // Not clamped. A conversation can genuinely run long, and the player's real time is the
-    // only honest measure of how long a normal scene lasted.
-    const realMinutes = Number(options.realMinutes);
-    const real = Number.isFinite(realMinutes) && realMinutes > 0 ? realMinutes : 0;
-
-    const rollNeeded = options.rollNeeded === true;
-    const social = options.socialTactic === true || options.socialChallenge === true;
-
-    if (rollNeeded && !social) return ACTION_TURN_MINUTES;
-    return real;
+    const gap = Number(options.gapMinutes);
+    const real = Number.isFinite(gap) && gap > 0 ? gap : 0;
+    // Stated span wins: the prose already moved the clock, so reality must not add to it.
+    if (options.statedSpan === true) return 0;
+    // Action and combat are continuous scenes; they do not cost fiction time per real minute.
+    if (options.rollNeeded === true) return 0;
+    // An idle gap freezes the clock rather than charging for the absence.
+    if (real > IDLE_GAP_MINUTES) return 0;
+    return real * REAL_MINUTES_TO_FICTION;
 }
-
-const ACTION_TURN_MINUTES = 0.5;
 
 // Adds fiction time to the clock and rolls the visible slot when the minutes fill it.
 // Mutates a copy and returns it, the same shape as the other delta appliers.
@@ -491,9 +516,10 @@ function worldTimeIndex(state = {}) {
 
 function advanceWeatherState(weather = {}, options = {}) {
     const current = normalizeWeatherCondition(weather.condition) || DEFAULT_WORLD_STATE.weather.condition;
-    const remaining = clampInt(weather.remainingSlots, 0, 8, DEFAULT_WORLD_STATE.weather.remainingSlots);
+    const remaining = Math.max(0, Number(weather.remainingMinutes ?? 0));
     if (remaining > 1) {
-        return { condition: current, remainingSlots: remaining - 1 };
+        const left = remaining - 1;
+        return { condition: current, remainingMinutes: left, remainingSlots: Math.max(1, Math.ceil(left / WORLD_SLOT_MINUTES)) };
     }
 
     const roll = stableRoll(options.seed || current);
@@ -501,9 +527,12 @@ function advanceWeatherState(weather = {}, options = {}) {
     const index = currentIndex >= 0 ? currentIndex : 0;
     const nextIndex = chooseNextWeatherIndex(index, roll);
     const condition = WORLD_WEATHER_CONDITIONS[nextIndex] || DEFAULT_WORLD_STATE.weather.condition;
+    const hold = weatherDurationMinutes(condition, roll);
     return {
         condition,
-        remainingSlots: weatherDurationSlots(condition, roll),
+        previousCondition: current,
+        remainingMinutes: hold,
+        remainingSlots: Math.max(1, Math.ceil(hold / WORLD_SLOT_MINUTES)),
     };
 }
 
@@ -526,23 +555,27 @@ function chooseNextWeatherIndex(index, roll) {
     return clampInt(index + step, 0, WORLD_WEATHER_CONDITIONS.length - 1, index);
 }
 
+// How long a condition holds, in minutes. Ranges rather than slot counts so a shower can pass in
+// twenty minutes and a clear morning can last most of a day, and the roll inside the range is
+// seeded per change so it is stable on a swipe but unpredictable to the reader.
+const WEATHER_HOLD_MINUTES = Object.freeze({
+    storm: [15, 90],
+    heavy_rain: [30, 150],
+    light_rain: [60, 240],
+    overcast: [120, 360],
+    cloudy: [120, 360],
+    partly_cloudy: [180, 480],
+    clear: [240, 720],
+});
+
+function weatherDurationMinutes(condition, roll) {
+    const [min, max] = WEATHER_HOLD_MINUTES[condition] || WEATHER_HOLD_MINUTES.clear;
+    const span = Math.max(0, max - min);
+    return min + (Math.abs(roll) % (span + 1));
+}
+
 function weatherDurationSlots(condition, roll) {
-    switch (condition) {
-        case 'storm':
-            return 1;
-        case 'heavy_rain':
-            return roll % 2 === 0 ? 1 : 2;
-        case 'light_rain':
-            return 1 + (roll % 3);
-        case 'overcast':
-        case 'cloudy':
-            return 2 + (roll % 3);
-        case 'partly_cloudy':
-            return 2 + (roll % 2);
-        case 'clear':
-        default:
-            return 2 + (roll % 3);
-    }
+    return Math.max(1, Math.round(weatherDurationMinutes(condition, roll) / WORLD_SLOT_MINUTES));
 }
 
 function stableRoll(seed) {
@@ -590,6 +623,7 @@ export function seedInitialWorldState(value = {}, chatId = '') {
         next.weather = {
             condition,
             remainingSlots: weatherDurationSlots(condition, weatherRoll),
+            remainingMinutes: weatherDurationMinutes(condition, weatherRoll),
         };
         next.weatherEstablished = true;
     }

@@ -588,7 +588,6 @@ const state = {
     pendingGeneration: null,
     // When the current turn began, for the fiction clock. Set at the interceptor and read in
     // the finalizer; pendingGeneration is cleared on several paths before the finalizer runs.
-    turnStartedAt: 0,
     preflightDryRun: null,
     narratorGeneration: null,
     internalGenerationStopPending: false,
@@ -4101,6 +4100,8 @@ function getTrackerRoot(context = getContext()) {
     }
 
     root.rapportClock = normalizeRapportClockState(root.rapportClock);
+    // When the last turn finished, so real time can be measured between turns even across a reload.
+    root.lastTurnFinalizedAt = Number(root.lastTurnFinalizedAt) || 0;
 
     return root;
 
@@ -6112,15 +6113,21 @@ function mergePostNarrationTrackerDelta(snapshot, delta, options = {}) {
     // It runs here, in the finalizer, rather than when the turn starts, so an aborted turn
     // leaves the clock alone. A turn that produced no narration did not take any story time.
     {
+        // Real time only fills the gaps nothing else filled: the player's declared span already
+        // moved the clock before the scene, and the narration's span is in the delta above. This
+        // charges what is left, at ten fiction minutes per real minute, and charges nothing when
+        // the gap says the player walked away.
         const elapsed = turnElapsedMinutesForClock({
             packet: options.pendingRun?.resolutionPacket,
-            startedAt: state.turnStartedAt,
+            lastTurnAt: Number(merged.lastTurnFinalizedAt) || 0,
             now: Date.now(),
+            statedSpan: Boolean(options.pendingRun?.statedTimeSpan),
             worldStateDelta: delta.worldState,
         });
         if (elapsed > 0) {
             merged.worldState = advanceWorldClock(merged.worldState, elapsed);
         }
+        merged.lastTurnFinalizedAt = Date.now();
     }
     merged.sceneItems = normalizeSceneItemState(
         delta.sceneItemState || merged.sceneItems || {},
@@ -17213,20 +17220,21 @@ function prependComputedDebug(messageId, type) {
 // What this turn cost in fiction. Extracted so it can be exercised without running a turn:
 // the arithmetic was always right, and the only bug this code has had was a wrong field name
 // on the way in, which no test of turnElapsedMinutes could see.
-export function turnElapsedMinutesForClock({ packet = {}, startedAt = 0, now = 0, worldStateDelta = null } = {}) {
-    // The prose already moved the clock this turn; do not also charge it for wall time.
-    if (worldStateDelta && worldStateDelta.timeOfDay) return 0;
+export function turnElapsedMinutesForClock({ packet = {}, lastTurnAt = 0, now = 0, statedSpan = false, worldStateDelta = null } = {}) {
+    // The prose already moved the clock this turn; do not also charge it for real time.
+    if (statedSpan) return 0;
+    if (worldStateDelta && (worldStateDelta.timeOfDay || worldStateDelta.timeAdvance !== 'none')) return 0;
 
-    const start = Number(startedAt);
+    const last = Number(lastTurnAt);
     const finish = Number(now);
-    const realMinutes = Number.isFinite(start) && start > 0 && Number.isFinite(finish) && finish >= start
-        ? (finish - start) / 60000
+    const gapMinutes = Number.isFinite(last) && last > 0 && Number.isFinite(finish) && finish >= last
+        ? (finish - last) / 60000
         : 0;
 
     return turnElapsedMinutes({
-        realMinutes,
+        gapMinutes,
         rollNeeded: String(packet?.rollNeeded || 'N').toUpperCase() === 'Y',
-        socialTactic: String(packet?.socialTactic || 'none') !== 'none',
+        statedSpan,
     });
 }
 
@@ -18084,7 +18092,6 @@ globalThis.StructuredPreflightEngines_generationInterceptor = async function (co
         clearRuntimePrompts();
         injectPromptOptionPrompts();
         const runIdentity = createStoryEngineRunIdentity(context);
-        state.turnStartedAt = Date.now();
         state.pendingGeneration = {
             ...runIdentity,
             type: type || 'normal',
@@ -18343,6 +18350,12 @@ async function handleChatCompletionPromptReady(eventData) {
         if (!isCurrentStoryEngineRun(runIdentity) || state.pendingGeneration !== pendingGeneration) return;
 
         applyPlayerCoreStatsOverride(semanticLedger, context);
+
+        // Did the player's own message state a span? If so the clock has already moved and real
+        // time must not charge the turn again.
+        const semanticTransition = semanticLedger?.worldTransition || {};
+        pendingGeneration.statedTimeSpan = String(semanticTransition.timeAdvance || 'none') !== 'none'
+            && semanticTransition.timeAdvance !== undefined;
 
         context.structuredPreflightSettings = getSettings();
 

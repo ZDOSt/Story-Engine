@@ -1206,9 +1206,9 @@ const tests = [
       assert.equal(formatWorldStateForDisplay(twoHours).timeOfDay, 'Morning');
 
       // An interval that crosses a slot boundary lands inside the next slot, not on it.
-      const fiveHours = at(300);
-      assert.equal(fiveHours.timeOfDay, 'afternoon');
-      assert.equal(fiveHours.clockMinutes, 60);
+      const sevenHours = at(420);
+      assert.equal(sevenHours.timeOfDay, 'afternoon');
+      assert.equal(sevenHours.clockMinutes, 60);
 
       // Explicit with no interval still moves, so a model that says "explicit" and forgets the
       // number cannot silently stop the clock.
@@ -1243,11 +1243,23 @@ const tests = [
       assert.equal(extra.timeAdvance, 'explicit');
       assert.equal(extra.timeAdvanceMinutes, 60);
 
+      // When the clock turns the weather, the narrator is told which way it turned, so the change
+      // appears in the scene at the moment it became true rather than whenever the prose wanted it.
+      const turnedText = formatNarratorPromptContext({
+        semanticLedger: { resolutionEngine: { explicitMeans: 'walk on' } },
+        finalNarrativeHandoff: {
+          resultLine: 'no roll',
+          sceneState: { dayIndex: 1, timeOfDay: 'morning', place: 'road', weather: { condition: 'light_rain', previousCondition: 'clear', remainingMinutes: 90 } },
+          resolutionPacket: { GOAL: 'Travel', actions: [], NPCInScene: [], ActionTargets: [], OppTargets: { NPC: [], ENV: [] }, BenefitedObservers: [], HarmedObservers: [], LandedActions: 0 },
+        },
+      });
+      assert.match(turnedText, /The weather has just turned from clear to light rain/);
+
       // A plan whose checkpoint falls inside the interval fires on the same turn, because the
       // projection moves the clock before anything is asked about what is due.
       const evening = applyWorldStateDelta(morning, { timeAdvance: 'explicit', timeAdvanceMinutes: 480 }, { seed: 'clock' });
       const planOutcome = advanceDueWorldPlans(
-        { plans: [{ id: 'p1', kind: 'scheduled', actor: 'the caravan', objective: 'depart', nextCheckpoint: { dayIndex: 1, timeOfDay: 'evening' }, consequences: [{ kind: 'event', text: 'the caravan leaves without you', location: 'the track' }] }] },
+        { plans: [{ id: 'p1', kind: 'scheduled', actor: 'the caravan', objective: 'depart', nextCheckpoint: { dayIndex: 1, timeOfDay: 'afternoon' }, consequences: [{ kind: 'event', text: 'the caravan leaves without you', location: 'the track' }] }] },
         [],
         evening,
         {},
@@ -1258,7 +1270,7 @@ const tests = [
       // An interval that spans whole slots still ticks the weather once per slot.
       const wet = { ...morning, weatherEstablished: true, weather: { condition: 'clear', remainingSlots: 4 }, timeEstablished: true };
       const jumped = applyWorldStateDelta(wet, { timeAdvance: 'explicit', timeAdvanceMinutes: 480, weatherTick: 'tick' }, { seed: 'clock' });
-      assert.equal(jumped.timeOfDay, 'evening');
+      assert.equal(jumped.timeOfDay, 'afternoon');
       assert.notDeepEqual(jumped.weather, wet.weather);
     },
   },
@@ -15085,10 +15097,9 @@ const tests = [
   {
     name: '33w the finalizer charges the turn the right amount of fiction time',
     run() {
-      // This exists because the arithmetic was always right and the wiring was wrong: the first
-      // version read the turn's start time off an object that has no such field, so every normal
-      // turn added zero minutes and only combat moved the clock. No test of turnElapsedMinutes
-      // could see that, because the bug was in what it was handed.
+      // The wiring matters as much as the arithmetic: an earlier version read a start time off an
+      // object that did not carry one, so every normal turn added zero minutes. This exercises the
+      // helper and asserts the call site.
       const indexSource = fs.readFileSync(new URL('index.js', import.meta.url), 'utf8');
       const start = indexSource.indexOf('export function turnElapsedMinutesForClock(');
       assert.ok(start > 0, 'turnElapsedMinutesForClock must exist');
@@ -15096,25 +15107,27 @@ const tests = [
       const body = indexSource.slice(start, end);
       const helper = new Function('turnElapsedMinutes', `${body.replace(/^export /m, '')}; return turnElapsedMinutesForClock;`)(turnElapsedMinutes);
 
-      // An ordinary turn that took eight real minutes.
-      assert.equal(helper({ packet: { rollNeeded: 'N' }, startedAt: 1000, now: 1000 + 8 * 60000 }), 8);
-      // A turn that took an hour is clamped.
-      assert.equal(helper({ packet: { rollNeeded: 'N' }, startedAt: 1000, now: 1000 + 60 * 60000 }), 60, 'an hour-long scene is an hour');
-      // A combat turn is thirty seconds whatever the player took.
-      assert.equal(helper({ packet: { rollNeeded: 'Y', socialTactic: 'none' }, startedAt: 1000, now: 1000 + 40 * 60000 }), 0.5);
-      // A social roll is still real time.
-      assert.equal(helper({ packet: { rollNeeded: 'Y', socialTactic: 'intimidate' }, startedAt: 1000, now: 1000 + 6 * 60000 }), 6);
-      // The prose moved the clock; do not also charge wall time for it.
-      assert.equal(helper({ packet: { rollNeeded: 'N' }, startedAt: 1000, now: 1000 + 8 * 60000, worldStateDelta: { timeOfDay: 'evening' } }), 0);
-      // No timestamp at all is zero, not NaN and not negative.
-      assert.equal(helper({ packet: { rollNeeded: 'N' }, startedAt: 0, now: 999999 }), 0);
-      assert.equal(helper({ packet: {}, startedAt: 5000, now: 4000 }), 0);
+      // Ten fiction minutes per real minute, measured from the last turn.
+      assert.equal(helper({ packet: { rollNeeded: 'N' }, lastTurnAt: 1000, now: 1000 + 3 * 60000 }), 30);
+      // Six minutes is the edge: still charged, right at the gate.
+      assert.equal(helper({ packet: { rollNeeded: 'N' }, lastTurnAt: 1000, now: 1000 + 6 * 60000 }), 60);
+      // Longer than the gate is an absence, and fiction does not move while nobody plays.
+      assert.equal(helper({ packet: { rollNeeded: 'N' }, lastTurnAt: 1000, now: 1000 + 7 * 60000 }), 0);
+      // An action or combat turn is a continuous scene and costs no real-time charge.
+      assert.equal(helper({ packet: { rollNeeded: 'Y' }, lastTurnAt: 1000, now: 1000 + 3 * 60000 }), 0);
+      // A span the player stated already moved the clock before the scene was written.
+      assert.equal(helper({ packet: { rollNeeded: 'N' }, lastTurnAt: 1000, now: 1000 + 3 * 60000, statedSpan: true }), 0);
+      // The narration's own span suppresses it too.
+      assert.equal(helper({ packet: { rollNeeded: 'N' }, lastTurnAt: 1000, now: 1000 + 3 * 60000, worldStateDelta: { timeOfDay: 'evening' } }), 0);
+      // No previous turn means nothing to charge, and never NaN.
+      assert.equal(helper({ packet: { rollNeeded: 'N' }, lastTurnAt: 0, now: 999999 }), 0);
+      assert.equal(helper({ packet: {}, lastTurnAt: 5000, now: 4000 }), 0);
 
-      // The call site, not just the helper. The first version of this feature read the turn's
-      // start time off an object with no such field, and exercising the helper would not have
-      // caught it - the argument was the bug.
-      assert.match(indexSource, /startedAt: state\.turnStartedAt/);
-      assert.match(indexSource, /state\.turnStartedAt = Date\.now\(\)/);
+      // The call site: the gap is measured from the timestamp stored on the chat, and updated after
+      // every finalised turn so a reload does not lose it.
+      assert.match(indexSource, /lastTurnAt: Number\(merged\.lastTurnFinalizedAt\) \|\| 0/);
+      assert.match(indexSource, /merged\.lastTurnFinalizedAt = Date\.now\(\)/);
+      assert.match(indexSource, /root\.lastTurnFinalizedAt = Number\(root\.lastTurnFinalizedAt\) \|\| 0/);
     },
   },
   {
@@ -15124,12 +15137,14 @@ const tests = [
       // turn is thirty seconds and four slots cannot express thirty seconds.
       const mk = (timeOfDay, extra = {}) => normalizeWorldState({ timeOfDay, timeEstablished: true, ...extra });
 
-      // Rate selection. Action is flat; everything else is real time, clamped.
-      assert.equal(turnElapsedMinutes({ realMinutes: 10, rollNeeded: false }), 10);
-      assert.equal(turnElapsedMinutes({ realMinutes: 600, rollNeeded: false }), 600, 'normal turns are not clamped: a long conversation really was long');
-      assert.equal(turnElapsedMinutes({ realMinutes: 40, rollNeeded: true, socialTactic: false }), 0.5, 'an action turn is thirty seconds however long it took');
-      assert.equal(turnElapsedMinutes({ realMinutes: 12, rollNeeded: true, socialTactic: true }), 12, 'a social roll is still real time');
-      assert.equal(turnElapsedMinutes({ realMinutes: 0, rollNeeded: false }), 0);
+      // Rate selection: ten fiction minutes per real minute, and nothing at all for a turn that
+      // states its own span, freezes on action, or follows an absence longer than the gate.
+      assert.equal(turnElapsedMinutes({ gapMinutes: 3 }), 30);
+      assert.equal(turnElapsedMinutes({ gapMinutes: 6 }), 60);
+      assert.equal(turnElapsedMinutes({ gapMinutes: 7 }), 0, 'an absence longer than the gate freezes the clock');
+      assert.equal(turnElapsedMinutes({ gapMinutes: 3, rollNeeded: true }), 0, 'an action turn does not charge real time');
+      assert.equal(turnElapsedMinutes({ gapMinutes: 3, statedSpan: true }), 0, 'a stated span owns the turn');
+      assert.equal(turnElapsedMinutes({ gapMinutes: 0 }), 0);
 
       // Forty turns of a twenty-minute fight.
       let fight = mk('morning');
@@ -15137,14 +15152,14 @@ const tests = [
       assert.equal(fight.timeOfDay, 'morning', 'a twenty-minute fight must not change the slot');
       assert.ok(Math.abs(fight.clockMinutes - 20) < 0.01, 'forty action turns must total twenty minutes, got ' + fight.clockMinutes);
 
-      // The same four hours of normal play does change it.
+      // Six hours of normal play crosses one slot, because a slot is six hours now.
       let talk = mk('morning');
-      for (let index = 0; index < 24; index += 1) talk = advanceWorldClock(talk, 10);
-      assert.equal(talk.timeOfDay, 'afternoon', 'four hours must advance morning to afternoon');
+      for (let index = 0; index < 36; index += 1) talk = advanceWorldClock(talk, 10);
+      assert.equal(talk.timeOfDay, 'afternoon', 'six hours must advance morning to afternoon');
 
       // Rolling past midnight carries the day.
       let night = mk('night');
-      for (let index = 0; index < 30; index += 1) night = advanceWorldClock(night, 10);
+      for (let index = 0; index < 37; index += 1) night = advanceWorldClock(night, 10);
       assert.equal(night.dayIndex, 2, 'passing midnight must advance the day');
       assert.equal(night.timeOfDay, 'morning');
 
@@ -15153,8 +15168,8 @@ const tests = [
       const reloaded = normalizeWorldState(JSON.parse(JSON.stringify(saved)));
       assert.ok(Math.abs(reloaded.clockMinutes - 100) < 0.01, 'the minute counter must survive the normaliser, got ' + reloaded.clockMinutes);
       const again = advanceWorldClock(reloaded, 150);
-      assert.equal(again.timeOfDay, 'evening', 'reloading must not reset the counter');
-      assert.ok(Math.abs(again.clockMinutes - 10) < 0.01);
+      assert.equal(again.timeOfDay, 'afternoon', 'reloading must not reset the counter');
+      assert.ok(Math.abs(again.clockMinutes - 250) < 0.01);
 
       // Seeding never undoes an established clock.
       const kept = seedInitialWorldState(saved, 'chat-x');

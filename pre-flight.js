@@ -1827,7 +1827,10 @@ function narrativeSceneStateFact(worldState = {}) {
     const state = normalizeWorldState(worldState || {});
     const summary = summarizeWorldStateForNarration(state);
     if (!summary) return '';
-    return `${summary}. ONLY the listed values are established, authoritative continuity. Omitted position, time, or weather is unknown and must not be inferred from internal defaults. Preserve listed values unless another narrativeFact explicitly changes them; do not choose new weather or time changes on your own.`;
+    const turned = state.weather?.previousCondition && state.weather.previousCondition !== state.weather.condition
+        ? ` The weather has just turned from ${String(state.weather.previousCondition).replace(/_/g, ' ')} to ${String(state.weather.condition).replace(/_/g, ' ')}: show the change now, in what {{user}} can see or feel.`
+        : '';
+    return `${summary}. ONLY the listed values are established, authoritative continuity. Omitted position, time, or weather is unknown and must not be inferred from internal defaults. Preserve listed values unless another narrativeFact explicitly changes them; do not choose new weather or time changes on your own.${turned}`;
 }
 
 function narrativeWorldMemoryFact(value = {}) {
