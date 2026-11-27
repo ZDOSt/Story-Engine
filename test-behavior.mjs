@@ -1193,6 +1193,76 @@ const tests = [
     },
   },
   {
+    name: '04z the clock advances by a stated interval, not by a whole slot',
+    run() {
+      const morning = { dayIndex: 1, timeOfDay: 'morning', clockMinutes: 0, place: 'the track' };
+      const at = minutes => applyWorldStateDelta(morning, { timeAdvance: 'explicit', timeAdvanceMinutes: minutes }, { seed: 'clock' });
+
+      // "Two hours" is two hours. It does not round up to the next four-hour slot.
+      const twoHours = at(120);
+      assert.equal(twoHours.dayIndex, 1);
+      assert.equal(twoHours.timeOfDay, 'morning');
+      assert.equal(twoHours.clockMinutes, 120);
+      assert.equal(formatWorldStateForDisplay(twoHours).timeOfDay, 'Morning');
+
+      // An interval that crosses a slot boundary lands inside the next slot, not on it.
+      const fiveHours = at(300);
+      assert.equal(fiveHours.timeOfDay, 'afternoon');
+      assert.equal(fiveHours.clockMinutes, 60);
+
+      // Explicit with no interval still moves, so a model that says "explicit" and forgets the
+      // number cannot silently stop the clock.
+      const noInterval = at(0);
+      assert.equal(noInterval.timeOfDay, 'afternoon');
+      assert.equal(noInterval.clockMinutes, 0);
+
+      // The usual slot, overnight and day values are unchanged.
+      const slot = applyWorldStateDelta(morning, { timeAdvance: 'slot' }, { seed: 'clock' });
+      assert.equal(slot.timeOfDay, 'afternoon');
+      const overnight = applyWorldStateDelta(morning, { timeAdvance: 'overnight' }, { seed: 'clock' });
+      assert.equal(overnight.dayIndex, 2);
+      assert.equal(overnight.timeOfDay, 'morning');
+
+      // A stated interval reaches the projected world state used by the narrator and the tracker.
+      const projected = projectWorldStateTransition(morning, { timeAdvance: 'explicit', timeAdvanceMinutes: 120, evidence: 'for two hours' });
+      assert.equal(projected.clockMinutes, 120);
+
+      // And the tracker cannot charge the same interval twice.
+      const repeated = removeAlreadyProjectedWorldStateDelta(
+        { timeAdvance: 'explicit', timeAdvanceMinutes: 120 },
+        morning,
+        projected,
+      );
+      assert.equal(repeated.timeAdvance, 'none');
+      assert.equal(repeated.timeAdvanceMinutes, 0);
+      const extra = removeAlreadyProjectedWorldStateDelta(
+        { timeAdvance: 'explicit', timeAdvanceMinutes: 60 },
+        morning,
+        projected,
+      );
+      assert.equal(extra.timeAdvance, 'explicit');
+      assert.equal(extra.timeAdvanceMinutes, 60);
+
+      // A plan whose checkpoint falls inside the interval fires on the same turn, because the
+      // projection moves the clock before anything is asked about what is due.
+      const evening = applyWorldStateDelta(morning, { timeAdvance: 'explicit', timeAdvanceMinutes: 480 }, { seed: 'clock' });
+      const planOutcome = advanceDueWorldPlans(
+        { plans: [{ id: 'p1', kind: 'scheduled', actor: 'the caravan', objective: 'depart', nextCheckpoint: { dayIndex: 1, timeOfDay: 'evening' }, consequences: [{ kind: 'event', text: 'the caravan leaves without you', location: 'the track' }] }] },
+        [],
+        evening,
+        {},
+      );
+      assert.deepEqual(planOutcome.duePlanIds, ['p1']);
+      assert.equal(planOutcome.events.length, 1);
+
+      // An interval that spans whole slots still ticks the weather once per slot.
+      const wet = { ...morning, weatherEstablished: true, weather: { condition: 'clear', remainingSlots: 4 }, timeEstablished: true };
+      const jumped = applyWorldStateDelta(wet, { timeAdvance: 'explicit', timeAdvanceMinutes: 480, weatherTick: 'tick' }, { seed: 'clock' });
+      assert.equal(jumped.timeOfDay, 'evening');
+      assert.notDeepEqual(jumped.weather, wet.weather);
+    },
+  },
+  {
     name: '05 NPC confession accepted by user establishes relationship at B4',
     run() {
       const tracker = { Seraphina: trackerEntry({ currentDisposition: { B: 4, F: 1, H: 1 } }) };
@@ -20259,10 +20329,10 @@ const tests = [
       // Smaller than it was: worldProgression and its advancement module were removed from the
       // schema, because the clock advances due plans and nothing reports progress any more.
       assert.deepEqual(schemaMetrics, {
-        leaves: 218,
+        leaves: 219,
         objects: 41,
         arrays: 42,
-        descriptions: 103,
+        descriptions: 104,
         incompleteRequired: 0,
       });
       assert.equal(

@@ -86,6 +86,7 @@ export function normalizeWorldStateDelta(value = {}) {
         indoors: normalizeWorldDeltaBool(source.indoors),
         timeAdvance: normalizeTimeAdvance(source.timeAdvance),
         timeAdvanceCount: clampInt(source.timeAdvanceCount, 1, 3650, 1),
+        timeAdvanceMinutes: clampInt(source.timeAdvanceMinutes, 0, 10080, 0),
         timeOfDay: normalizeTimeOfDay(source.timeOfDay ?? source.explicitTimeOfDay),
         weatherCondition: normalizeWeatherCondition(source.weatherCondition) || null,
         weatherTick: normalizeWeatherTick(source.weatherTick),
@@ -102,6 +103,7 @@ export function normalizeWorldTransition(value = {}) {
             indoors: source.indoors,
             timeAdvance: source.timeAdvance,
             timeAdvanceCount: source.timeAdvanceCount,
+            timeAdvanceMinutes: source.timeAdvanceMinutes,
             timeOfDay: source.timeOfDay,
             weatherCondition: 'unchanged',
             weatherTick: 'auto',
@@ -138,8 +140,11 @@ export function removeAlreadyProjectedWorldStateDelta(delta, beforeValue = {}, p
         }
     }
 
+    // Minutes count as a clock change: a two-hour interval can leave the day and the slot identical
+    // and still have moved time, and a tracker delta reporting the same two hours must not add them.
     const projectedClockChanged = before.dayIndex !== projected.dayIndex
-        || before.timeOfDay !== projected.timeOfDay;
+        || before.timeOfDay !== projected.timeOfDay
+        || Math.round(before.clockMinutes) !== Math.round(projected.clockMinutes);
     if (projectedClockChanged && (next.timeAdvance !== 'none' || next.timeOfDay)) {
         const candidate = applyWorldStateDelta(before, {
             reputationLocation: null,
@@ -148,13 +153,17 @@ export function removeAlreadyProjectedWorldStateDelta(delta, beforeValue = {}, p
             indoors: null,
             timeAdvance: next.timeAdvance,
             timeAdvanceCount: next.timeAdvanceCount,
+            timeAdvanceMinutes: next.timeAdvanceMinutes,
             timeOfDay: next.timeOfDay,
             weatherCondition: null,
             weatherTick: 'none',
         });
-        if (candidate.dayIndex === projected.dayIndex && candidate.timeOfDay === projected.timeOfDay) {
+        if (candidate.dayIndex === projected.dayIndex
+            && candidate.timeOfDay === projected.timeOfDay
+            && Math.round(candidate.clockMinutes) === Math.round(projected.clockMinutes)) {
             next.timeAdvance = 'none';
             next.timeAdvanceCount = 1;
+            next.timeAdvanceMinutes = 0;
             next.timeOfDay = '';
             removedProjectedChange = true;
         }
@@ -396,7 +405,14 @@ function applyTimeAdvance(next, patch) {
             next.timeOfDay = patch.timeOfDay || 'morning';
             next.clockMinutes = 0;
             return;
-        case 'explicit':
+        case 'explicit': {
+            // The interval path: minutes, so "two hours" lands two hours away instead of one slot.
+            const advanced = advanceWorldClock(next, patch.timeAdvanceMinutes || WORLD_SLOT_MINUTES);
+            next.dayIndex = advanced.dayIndex;
+            next.timeOfDay = advanced.timeOfDay;
+            next.clockMinutes = advanced.clockMinutes;
+            break;
+        }
         case 'none':
         default:
             break;

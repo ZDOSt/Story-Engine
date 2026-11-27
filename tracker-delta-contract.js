@@ -172,6 +172,7 @@ export const TRACKER_DELTA_CONTRACT = [
     '- Use unchanged for any field not explicitly changed or clarified. Use (none) only when the narration explicitly leaves the prior place/community behind and no replacement is knowable.',
     '- timeAdvance is none unless FINAL_NARRATION completes a meaningful transition: travel, waiting, sleep/rest, a completed long activity, later that day, overnight rest, or explicit time skip. Use slot for movement across broad time periods, overnight for completed overnight stays, day for a full-day or longer skip, and explicit only when timeOfDay is directly stated without implying elapsed time.',
     '- timeAdvanceCount is the exact number of timeAdvance units completed in FINAL_NARRATION. Use 1 for none, explicit, and ordinary single transitions. For example, three days passing is timeAdvance=day and timeAdvanceCount=3; two broad time periods passing is timeAdvance=slot and timeAdvanceCount=2.',
+    '- Use timeAdvance=explicit with timeAdvanceMinutes when FINAL_NARRATION covers a specific span that is not a whole slot: "two hours pass" is 120, "they ride for half the day" is 360. Leave timeAdvanceMinutes=0 for every other value.',
     '- timeOfDay must be unchanged, morning, afternoon, evening, or night. Use it only when explicitly stated or implied by a completed transition such as dawn, noon, dusk, nightfall, or morning after rest.',
     '- In ordinary turns, weatherCondition must be unchanged; do not choose weather. A separate ADVENTURE INTRO instruction may allow copying an explicitly narrated opening condition. Weather progression remains deterministic code-owned. Set weatherTick=tick only when a completed time/location transition should allow the stored weather pattern to advance; otherwise use auto or none.',
     '',
@@ -269,6 +270,7 @@ WorldStateDelta.area=unchanged
 WorldStateDelta.indoors=unchanged
 WorldStateDelta.timeAdvance=none
 WorldStateDelta.timeAdvanceCount=1
+WorldStateDelta.timeAdvanceMinutes=0
 WorldStateDelta.timeOfDay=unchanged
 WorldStateDelta.weatherCondition=unchanged
 WorldStateDelta.weatherTick=auto
