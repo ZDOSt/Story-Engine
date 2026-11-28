@@ -6054,6 +6054,9 @@ function buildTrackerUpdateForPersistence(displaySnapshot, hiddenHealth = null, 
         spellCasting: normalizeSpellCastingState(displaySnapshot?.spellCasting || {}),
         descriptiveArchive: normalizeDescriptiveArchive(hiddenState.descriptiveArchive || {}),
         worldProgression: normalizeWorldProgression(hiddenState.worldProgression || {}),
+        // When this turn finished, so the next one can charge the real gap. Without it in this
+        // whitelist the merge sets it on a copy and nothing ever reads it back.
+        lastTurnFinalizedAt: Number(displaySnapshot?.lastTurnFinalizedAt) || 0,
     };
     if (hiddenState.rapportClock) {
         update.rapportClock = normalizeRapportClockState(hiddenState.rapportClock);

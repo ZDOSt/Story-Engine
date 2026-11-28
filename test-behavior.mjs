@@ -15096,7 +15096,7 @@ const tests = [
   },
   {
     name: '33w the finalizer charges the turn the right amount of fiction time',
-    run() {
+    async run() {
       // The wiring matters as much as the arithmetic: an earlier version read a start time off an
       // object that did not carry one, so every normal turn added zero minutes. This exercises the
       // helper and asserts the call site.
@@ -15128,6 +15128,16 @@ const tests = [
       assert.match(indexSource, /lastTurnAt: Number\(merged\.lastTurnFinalizedAt\) \|\| 0/);
       assert.match(indexSource, /merged\.lastTurnFinalizedAt = Date\.now\(\)/);
       assert.match(indexSource, /root\.lastTurnFinalizedAt = Number\(root\.lastTurnFinalizedAt\) \|\| 0/);
+      // And the value has to survive persistence, which is where it was silently dropped: the
+      // tracker update is rebuilt field by field, and anything missing from that list never
+      // reaches the root, so the gap stayed zero and the clock never charged real time at all.
+      assert.match(indexSource, /lastTurnFinalizedAt: Number\(displaySnapshot\?\.lastTurnFinalizedAt\) \|\| 0/);
+      const runnerSource = fs.readFileSync(new URL('deterministic-runner.js', import.meta.url), 'utf8');
+      assert.match(runnerSource, /root\.lastTurnFinalizedAt = Number\(trackerUpdate\.lastTurnFinalizedAt\)/);
+      const savedRoot = { npcs: {}, user: {} };
+      const ctx = { chatMetadata: { structuredPreflightTracker: savedRoot } };
+      await saveTrackerUpdate(ctx, { lastTurnFinalizedAt: 424242, npcs: {}, user: {} });
+      assert.equal(ctx.chatMetadata.structuredPreflightTracker.lastTurnFinalizedAt, 424242);
     },
   },
   {

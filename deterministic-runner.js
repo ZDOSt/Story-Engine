@@ -1290,6 +1290,9 @@ export async function saveTrackerUpdate(context, trackerUpdate, options = {}) {
     root.pendingBoundary = normalizePendingBoundaryState(root.pendingBoundary || {});
     root.spellCasting = normalizeSpellCastingState(root.spellCasting || {});
     root.rapportClock = normalizeRapportClock(root.rapportClock);
+    if (Number(trackerUpdate.lastTurnFinalizedAt) > 0) {
+        root.lastTurnFinalizedAt = Number(trackerUpdate.lastTurnFinalizedAt);
+    }
     root.health = normalizeHiddenHealth(root.health, { user: root.user, npcs: root.npcs });
 
     for (const [name, value] of Object.entries(trackerUpdate.npcs || {})) {
