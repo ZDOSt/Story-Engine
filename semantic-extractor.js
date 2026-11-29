@@ -1684,6 +1684,9 @@ function buildSemanticPreflightSchema() {
         NPC: string(),
         revealedName: string(),
         personalitySummary: string(),
+        appearance: string('Durable physical description only, as an observer could state it: apparent sex, apparent age, build, hair, permanent marks or scars. Never clothing, never a mood, never an inference about who they are. Use unchanged when nothing durable was established this turn.'),
+        attire: string('What this NPC is wearing or carrying visibly right now, such as "patched wool coat, mud to the knee". Replace it whenever the narration states their clothing. Use unchanged when the narration says nothing about it, and (none) when they changed but the new clothing is not described.'),
+        pronouns: enumString(['she/her', 'he/him', 'they/them', 'unchanged']),
         background: string('Stable NPC background, role, or life experience. Use only explicit or durable established evidence; use unchanged when none is newly established.'),
         knowledge: string('Stable domains or facts this NPC plausibly knows from established context. Do not infer expertise from intelligence, role title, or one successful observation.'),
         practicedSkills: string('Concrete learned or practiced skills supported by established background or durable evidence. Do not invent techniques from a single current action.'),
@@ -2309,7 +2312,7 @@ export function normalizeSemanticToolArgumentTypes(ledger, schema = buildSemanti
         }
         if (path !== '$') return normalized;
         const repairedTargets = repairUnambiguousIdentifyTargets(normalized, schema);
-        return repairUnambiguousRelationshipNPC(repairStakeChangeOutcomeKeys(stripDeterministicSemanticTransportFields(repairedTargets)), schema);
+        return repairUnambiguousRelationshipNPC(repairStakeChangeOutcomeKeys(repairNpcDescriptiveFields(stripDeterministicSemanticTransportFields(repairedTargets))), schema);
     }
 
     if (schema.type === 'array') {
@@ -2377,6 +2380,23 @@ function stripDeterministicSemanticTransportFields(ledger) {
 // turns anything unrecognised into 'none' - so the missing keys are filled here rather than aborting.
 // This is deliberately scoped to this one map: 'none' is its documented neutral, and it is not the
 // neutral value of any other required field.
+// The three descriptive fields follow the same rule as the stake map: a model that omits one must
+// not abort the turn. 'unchanged' is their documented neutral, so it is the fill value.
+const NPC_DESCRIPTIVE_FIELDS = Object.freeze(['appearance', 'attire', 'pronouns']);
+
+function repairNpcDescriptiveFields(ledger) {
+    for (const update of [ledger?.trackerUpdateEngine, ledger?.mechanicTrackerUpdateEngine]) {
+        const rows = Array.isArray(update?.npcs) ? update.npcs : [];
+        for (const row of rows) {
+            if (!row || typeof row !== 'object') continue;
+            for (const field of NPC_DESCRIPTIVE_FIELDS) {
+                if (!Object.prototype.hasOwnProperty.call(row, field)) row[field] = 'unchanged';
+            }
+        }
+    }
+    return ledger;
+}
+
 function repairStakeChangeOutcomeKeys(ledger) {
     const rows = Array.isArray(ledger?.relationshipEngine) ? ledger.relationshipEngine : [];
     for (const row of rows) {

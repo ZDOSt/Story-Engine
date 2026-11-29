@@ -1,5 +1,5 @@
 import { getProseRuleBlock } from './prose-rules.js';
-import { ENGINE_PROMPT_TEXT, applyBoundCompanionDelta, applyPendingBoundaryDelta, boundCompanionDeltaHasChanges, classifyDisposition, finalizeLootSearchCompletion, findTrackerEntryName, normalizeBoundCompanionState, normalizeNpcCapabilityField, normalizePendingBoundaryState, normalizeTrackerEntry, normalizeTrackerUserState, pendingBoundaryDeltaHasChanges, reconcileLootPossessionTransfers, reconcileUserEquipmentTiers, sanitizeAggressionResultsForTrackerModel, sanitizeTrackerUserStateForModel } from './engines.js';
+import { ENGINE_PROMPT_TEXT, applyBoundCompanionDelta, applyPendingBoundaryDelta, boundCompanionDeltaHasChanges, normalizeNpcAppearance, normalizeNpcAttire, normalizeNpcPronouns, classifyDisposition, finalizeLootSearchCompletion, findTrackerEntryName, normalizeBoundCompanionState, normalizeNpcCapabilityField, normalizePendingBoundaryState, normalizeTrackerEntry, normalizeTrackerUserState, pendingBoundaryDeltaHasChanges, reconcileLootPossessionTransfers, reconcileUserEquipmentTiers, sanitizeAggressionResultsForTrackerModel, sanitizeTrackerUserStateForModel } from './engines.js';
 
 import {
     applyConnectionProfileName,
@@ -6360,6 +6360,9 @@ function applyTrackerDeltaToNpcState(before, delta) {
         raceProfile: source.raceProfile,
 
         personalitySummary: source.personalitySummary || '',
+        appearance: source.appearance || '',
+        attire: source.attire || '',
+        pronouns: source.pronouns || '',
 
         background: source.background || '',
 
@@ -6380,6 +6383,20 @@ function applyTrackerDeltaToNpcState(before, delta) {
         currency: [...source.currency],
 
     };
+
+    // Appearance is durable, so a delta replaces it only when it states something new. Attire is a
+    // snapshot, so an explicit (none) clears it - clothes change and the stored line must be able to
+    // become empty rather than describing yesterday.
+    const appearanceDelta = String(delta?.appearance ?? '').trim();
+    if (appearanceDelta && !/^(?:unchanged|(?:none)|none|unknown)$/i.test(appearanceDelta)) {
+        result.appearance = normalizeNpcAppearance(appearanceDelta);
+    }
+    const attireDelta = String(delta?.attire ?? '').trim();
+    if (attireDelta && !/^unchanged$/i.test(attireDelta)) {
+        result.attire = normalizeNpcAttire(attireDelta);
+    }
+    const pronounsDelta = normalizeNpcPronouns(delta?.pronouns);
+    if (pronounsDelta) result.pronouns = pronounsDelta;
 
     const personalitySummary = cleanPersonalitySummary(delta?.personalitySummary);
 
@@ -8204,6 +8221,15 @@ function buildTrackerDisplayHtml(snapshot) {
                         ${v2StatCards(selectedNpc.currentCoreStats)}
                     </div>
                 </section>
+                ${(selectedNpc.appearance || selectedNpc.attire)
+                    ? `<section>
+                    ${renderSectionTitle('Appearance', 'fa-user', 'npcs')}
+                    <div class="v2-card">
+                        ${selectedNpc.appearance ? `<p class="v2-summary">${escapeHtml(selectedNpc.appearance)}${selectedNpc.pronouns ? ` <span class="v2-secnote">${escapeHtml(selectedNpc.pronouns)}</span>` : ''}</p>` : ''}
+                        ${selectedNpc.attire ? `<p class="v2-summary">${escapeHtml(selectedNpc.attire)}</p>` : ''}
+                    </div>
+                </section>`
+                    : ''}
                 <section>
                     ${renderSectionTitle('Personality', 'fa-comment-dots', 'npcs')}
                     <div class="v2-card">
@@ -18396,6 +18422,21 @@ async function handleChatCompletionPromptReady(eventData) {
         );
         if (knowledgeGroundingAudit.length && Array.isArray(report?.auditLines)) {
             report.auditLines.push(...knowledgeGroundingAudit.map(line => `KNOWLEDGE_GROUNDING ${line}`));
+        }
+
+        // Every tracked character's stored description, not only those touched this turn, so a
+        // long-standing NPC is described from the entry rather than from whatever the delta carried.
+        {
+            const descriptionRoot = getTrackerRoot(context);
+            report.finalNarrativeHandoff.npcDescriptions = Object.fromEntries(
+                Object.entries(descriptionRoot?.npcs || {})
+                    .map(([name, entry]) => [name, {
+                        appearance: String(entry?.appearance || ''),
+                        attire: String(entry?.attire || ''),
+                        pronouns: String(entry?.pronouns || ''),
+                    }])
+                    .filter(([, value]) => value.appearance || value.attire || value.pronouns),
+            );
         }
 
         const narratorContext = formatNarratorPromptContext(report, pendingGeneration);

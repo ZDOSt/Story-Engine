@@ -1890,6 +1890,18 @@ function narrativePresentCharacters(resolution = {}, handoff = {}) {
     // prohibition now names established characters, the people whose state exists; anyone else is
     // simply not mentioned, and silence is what allows them.
     const absentEstablished = 'Established characters who are not listed are elsewhere: do not have them speak, react, or be treated as physically present.';
+    // What they look like, so the narrator re-uses the stored description instead of re-inventing it.
+    // Appearance is durable, attire is today's; both are already on the tracker entry.
+    const npcEntries = handoff?.npcDescriptions || handoff?.sceneTrackerUpdate?.npcs || {};
+    const describe = name => {
+        const entry = npcEntries[name] || npcEntries[Object.keys(npcEntries).find(key => key.toLowerCase() === String(name).toLowerCase()) || ''] || {};
+        const parts = [String(entry?.appearance || '').trim(), String(entry?.pronouns || '').trim()].filter(Boolean);
+        const attire = String(entry?.attire || '').trim();
+        const head = parts.join(', ');
+        const body = [head, attire].filter(Boolean).join('; ');
+        return body ? `${name} (${body})` : String(name);
+    };
+
     if (!names.length) {
         return `No pre-existing characters are present in this scene. ${absentEstablished}`;
     }
@@ -1905,7 +1917,7 @@ function narrativePresentCharacters(resolution = {}, handoff = {}) {
     const stealthClause = unperceived.length
         ? ` Present but unperceived this beat: ${unperceived.join(', ')}. They may continue their own activity, but must not react to {{user}}, turn toward them, acknowledge them, or address them.`
         : '';
-    return `Pre-existing characters in this scene: ${list(names)}. ${absentEstablished}${stealthClause}`;
+    return `Pre-existing characters in this scene: ${names.map(describe).join(', ')}. ${absentEstablished}${stealthClause}`;
 }
 
 function narrativeNpcDispositionAndStyleFact(handoff = {}) {

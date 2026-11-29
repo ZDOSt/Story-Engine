@@ -1928,6 +1928,9 @@ export function normalizeTrackerEntry(value) {
         userHistory: normalizeUserHistory(value?.userHistory),
         raceProfile: normalizeNpcRaceProfile(value?.raceProfile),
         personalitySummary: normalizePersonalitySummary(value?.personalitySummary),
+        appearance: normalizeNpcAppearance(value?.appearance),
+        attire: normalizeNpcAttire(value?.attire),
+        pronouns: normalizeNpcPronouns(value?.pronouns),
         background: normalizeNpcCapabilityField(value?.background),
         knowledge: normalizeNpcCapabilityField(value?.knowledge),
         practicedSkills: normalizeNpcCapabilityField(value?.practicedSkills),
@@ -2586,6 +2589,27 @@ export function normalizeTrackerStringList(value) {
         result.push(text.slice(0, 140));
     }
     return result.slice(-40);
+}
+
+// Appearance is durable; attire is what someone has on right now. They are separate fields because
+// one decays and the other does not: "a burn scar on the left forearm" is still true next week, and
+// "mud to the knee" is not. Both are description only - never a stat, a mood, or an inference.
+export function normalizeNpcAppearance(value) {
+    const text = String(value ?? '').trim().replace(/\s+/g, ' ');
+    if (!text || ['(none)', 'none', 'null', 'n/a', 'unknown', 'unchanged'].includes(text.toLowerCase())) return '';
+    return text.slice(0, 240);
+}
+
+export function normalizeNpcAttire(value) {
+    const text = String(value ?? '').trim().replace(/\s+/g, ' ');
+    if (!text || ['(none)', 'none', 'null', 'n/a', 'unknown'].includes(text.toLowerCase())) return '';
+    return text.slice(0, 160);
+}
+
+export function normalizeNpcPronouns(value) {
+    const text = String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+    if (['she/her', 'he/him', 'they/them'].includes(text)) return text;
+    return '';
 }
 
 export function normalizePersonalitySummary(value) {

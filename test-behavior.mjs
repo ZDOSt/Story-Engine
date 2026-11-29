@@ -17679,7 +17679,7 @@ const tests = [
   },
   {
     name: '40b narrator handoff names the established cast and leaves the scene open',
-    run() {
+    async run() {
       const report = runCase({
         userText: 'I address the room and ask who wants to join me.',
         tracker: {
@@ -17717,8 +17717,61 @@ const tests = [
       });
       const text = prompt(report);
       const castLine = text.split('\n').find(line => line.includes('Pre-existing characters in this scene:')) || '';
-      assert.match(castLine, /Pre-existing characters in this scene: Chandra,T'Sha,Medli,Marianne,Kefka/);
+      assert.match(castLine, /Pre-existing characters in this scene: Chandra, T'Sha, Medli, Marianne, Kefka/);
       assert.doesNotMatch(castLine, /Rem|Harmony|Jessie|Lady Void/);
+      // A tracked character's stored description is re-stated to the narrator, so it is reused
+      // instead of re-invented. Appearance is durable; attire is today's and can be absent.
+      const described = prompt({
+        semanticLedger: { resolutionEngine: { explicitMeans: 'greet her' } },
+        finalNarrativeHandoff: {
+          resultLine: 'no roll',
+          sceneTrackerUpdate: { npcs: { Mira: { appearance: 'woman, thirties, dark braid', pronouns: 'she/her', attire: 'patched wool coat' } } },
+          resolutionPacket: { GOAL: 'Greet', actions: [], NPCInScene: ['Mira'], ActionTargets: [], OppTargets: { NPC: [], ENV: [] }, BenefitedObservers: [], HarmedObservers: [], LandedActions: 0 },
+        },
+      });
+      assert.match(described, /Pre-existing characters in this scene: Mira \(woman, thirties, dark braid, she\/her; patched wool coat\)/);
+      const undescribed = prompt({
+        semanticLedger: { resolutionEngine: { explicitMeans: 'greet her' } },
+        finalNarrativeHandoff: {
+          resultLine: 'no roll',
+          sceneTrackerUpdate: { npcs: { Mira: { appearance: '', pronouns: '', attire: '' } } },
+          resolutionPacket: { GOAL: 'Greet', actions: [], NPCInScene: ['Mira'], ActionTargets: [], OppTargets: { NPC: [], ENV: [] }, BenefitedObservers: [], HarmedObservers: [], LandedActions: 0 },
+        },
+      });
+      assert.match(undescribed, /Pre-existing characters in this scene: Mira\./);
+
+      // The description map covers every tracked character, so an NPC present but not touched this
+      // turn is still described from her entry rather than falling back to a bare name.
+      const fromRoot = prompt({
+        semanticLedger: { resolutionEngine: { explicitMeans: 'look at her' } },
+        finalNarrativeHandoff: {
+          resultLine: 'no roll',
+          npcDescriptions: { Mira: { appearance: 'woman, thirties', pronouns: 'she/her', attire: '' } },
+          sceneTrackerUpdate: { npcs: {} },
+          resolutionPacket: { GOAL: 'Look', actions: [], NPCInScene: ['Mira'], ActionTargets: [], OppTargets: { NPC: [], ENV: [] }, BenefitedObservers: [], HarmedObservers: [], LandedActions: 0 },
+        },
+      });
+      assert.match(fromRoot, /Mira \(woman, thirties, she\/her\)/);
+
+      // The panel shows the same description, and hides the block entirely when there is none.
+      const panelSource = fs.readFileSync(new URL('index.js', import.meta.url), 'utf8');
+      assert.match(panelSource, /renderSectionTitle\('Appearance', 'fa-user', 'npcs'\)/);
+      assert.match(panelSource, /\$\{\(selectedNpc\.appearance \|\| selectedNpc\.attire\)/);
+
+      // And they survive persistence: entries are rebuilt field by field on save, and a field
+      // missing from any of those rebuilds is dropped silently (the clock timestamp taught us that).
+      const savedRoot = { npcs: {}, user: {} };
+      const savedCtx = { chatMetadata: { structuredPreflightTracker: savedRoot } };
+      await saveTrackerUpdate(savedCtx, {
+        npcs: { Mira: { appearance: 'woman, thirties, dark braid', pronouns: 'she/her', attire: 'patched wool coat' } },
+        user: {},
+      }, { save: false });
+      const savedEntry = savedCtx.chatMetadata.structuredPreflightTracker.npcs.Mira;
+      assert.equal(savedEntry.appearance, 'woman, thirties, dark braid');
+      assert.equal(savedEntry.pronouns, 'she/her');
+      assert.equal(savedEntry.attire, 'patched wool coat');
+      assert.equal(savedEntry.attire, 'patched wool coat', 'attire survives a rebuild');
+
       // Established characters who are not here may not act. Anyone else is not mentioned, and that
       // silence is what lets the scene put a stranger on the road.
       assert.match(text, /Established characters who are not listed are elsewhere: do not have them speak, react, or be treated as physically present\./);
@@ -20380,10 +20433,10 @@ const tests = [
       // Smaller than it was: worldProgression and its advancement module were removed from the
       // schema, because the clock advances due plans and nothing reports progress any more.
       assert.deepEqual(schemaMetrics, {
-        leaves: 219,
+        leaves: 222,
         objects: 41,
         arrays: 42,
-        descriptions: 104,
+        descriptions: 106,
         incompleteRequired: 0,
       });
       assert.equal(

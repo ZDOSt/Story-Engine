@@ -91,6 +91,9 @@ export const TRACKER_DELTA_CONTRACT = [
     '- MECHANICAL_TRACKER_AUTHORITY is binding for target, condition ceilings, fatal outcomes, and contextual injury caps. Use FINAL_NARRATION to choose concrete wording/body part/detail when authority delegates detail to narration.',
     '- Use semantic reading, not keyword matching. Identify who is affected, what changed, and whether the change persists beyond the instant of narration.',
     '- Do not infer hidden consequences. Do not add momentary pain, effort, hesitation, fear, impact, or flavor as wounds/status.',
+    '- NPC appearance is durable only: apparent sex, apparent age, build, hair, permanent marks. Write it the first time FINAL_NARRATION describes that NPC and revise it only when the narration establishes a lasting change. Never clothing, never a mood, never an inference.',
+    '- NPC attire is what they are wearing or carrying visibly right now. Replace it whenever the narration states their clothing. Use unchanged when the narration says nothing about it, and (none) when they changed but the new clothing is not described. Clothes are not permanent and must not be carried over from an earlier day.',
+    '- NPC pronouns are she/her, he/him, or they/them, and they must match the appearance already written for that NPC. Use unchanged when the narration establishes no gender for them.',
     '- NPC personalitySummary is stable personality memory only: a concise compact seed for enduring temperament, values, speech style, interaction style, or internal behavior pattern revealed by FINAL_NARRATION, SEMANTIC_PERSONALITY_EVIDENCE, or explicit first-contact personality seed.',
     '- Write personalitySummary as natural language only. Do not output raw internal labels such as deredere, tsundere, yandere, kuudere, dandere, himedere, oujidere, kamidere, mayadere, sadodere, hiyakasudere, hajidere, bakadere, erodere, dorodere, shundere, undere, goudere, kanedere, or byoukidere.',
     '- Preferred format: "temperament: ...; speech: ...; interaction: ...; intensity:low|medium|high". Speech and interaction should carry most uniqueness.',
@@ -227,6 +230,9 @@ TrackerUpdateEngine.NPC.count=0
 TrackerUpdateEngine.NPC[0].NPC=(none)
 TrackerUpdateEngine.NPC[0].revealedName=(none)
 TrackerUpdateEngine.NPC[0].personalitySummary=unchanged
+TrackerUpdateEngine.NPC[0].appearance=unchanged
+TrackerUpdateEngine.NPC[0].attire=unchanged
+TrackerUpdateEngine.NPC[0].pronouns=unchanged
 TrackerUpdateEngine.NPC[0].background=unchanged
 TrackerUpdateEngine.NPC[0].knowledge=unchanged
 TrackerUpdateEngine.NPC[0].practicedSkills=unchanged
