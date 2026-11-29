@@ -1193,6 +1193,32 @@ const tests = [
     },
   },
   {
+    name: '04z.1 a stake map missing an outcome key is filled instead of aborting the turn',
+    run() {
+      // A model that answers nine of ten outcomes used to fail schema validation for the whole
+      // turn: the map's keys are all required. Absence already means 'none' downstream, so the
+      // missing ones are filled, and present values are never touched.
+      const partial = normalizeSemanticToolArgumentTypes({
+        relationshipEngine: [{ NPC: 'Mira', stakeChangeByOutcome: { no_roll: 'none', success: 'harm', light_impact: 'benefit' } }],
+      });
+      const map = partial.relationshipEngine[0].stakeChangeByOutcome;
+      assert.equal(Object.keys(map).length, 10);
+      assert.equal(map.success, 'harm', 'a stated value must survive');
+      assert.equal(map.light_impact, 'benefit', 'a stated value must survive');
+      assert.equal(map.struggle, 'none');
+      assert.equal(map.avoided, 'none');
+
+      // A row with no map at all gets a neutral one rather than a validation error.
+      const absent = normalizeSemanticToolArgumentTypes({ relationshipEngine: [{ NPC: 'Hal' }] });
+      assert.equal(Object.keys(absent.relationshipEngine[0].stakeChangeByOutcome).length, 10);
+
+      // Other required fields are untouched: the repair is scoped to this one map, because 'none'
+      // is its documented neutral and is not the neutral value of anything else.
+      const other = normalizeSemanticToolArgumentTypes({ relationshipEngine: [{ NPC: 'Hal', stakeChangeByOutcome: {} }] });
+      assert.equal(other.relationshipEngine[0].StandingInfluence, undefined);
+    },
+  },
+  {
     name: '04z the clock advances by a stated interval, not by a whole slot',
     run() {
       const morning = { dayIndex: 1, timeOfDay: 'morning', clockMinutes: 0, place: 'the track' };
@@ -18456,7 +18482,7 @@ const tests = [
       // One distinctive line from each rule, in the order the module lays them out. A dropped rule
       // or an out-of-order chunk fails here.
       const markers = [
-        ['strictEpistemology', 'ALL information is HIDDEN and UNKNOWN by default'],
+        ['strictEpistemology', 'ALL information is HIDDEN and UNKNOWN to every character by default'],
         ['diegeticPhysicality', 'ALWAYS narrate ONLY the OBSERVABLE effects and consequences'],
         ['antiStockPhrasing', 'barely above a murmur'],
         ['antiRhetoricalNegation', 'WHEN THE THING CANNOT BE NAMED'],

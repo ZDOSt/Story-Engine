@@ -2309,7 +2309,7 @@ export function normalizeSemanticToolArgumentTypes(ledger, schema = buildSemanti
         }
         if (path !== '$') return normalized;
         const repairedTargets = repairUnambiguousIdentifyTargets(normalized, schema);
-        return repairUnambiguousRelationshipNPC(stripDeterministicSemanticTransportFields(repairedTargets), schema);
+        return repairUnambiguousRelationshipNPC(repairStakeChangeOutcomeKeys(stripDeterministicSemanticTransportFields(repairedTargets)), schema);
     }
 
     if (schema.type === 'array') {
@@ -2368,6 +2368,25 @@ function stripDeterministicSemanticTransportFields(ledger) {
     }
     if (isRecord(ledger.trackerUpdateEngine)) {
         delete ledger.trackerUpdateEngine.pendingBoundary;
+    }
+    return ledger;
+}
+
+// A stake map is answered outcome by outcome, and a model that drops one key fails validation for
+// the whole turn. Absence already means "no stake change" everywhere downstream - normalizeStakeChange
+// turns anything unrecognised into 'none' - so the missing keys are filled here rather than aborting.
+// This is deliberately scoped to this one map: 'none' is its documented neutral, and it is not the
+// neutral value of any other required field.
+function repairStakeChangeOutcomeKeys(ledger) {
+    const rows = Array.isArray(ledger?.relationshipEngine) ? ledger.relationshipEngine : [];
+    for (const row of rows) {
+        if (!row || typeof row !== 'object') continue;
+        const current = row.stakeChangeByOutcome;
+        const map = current && typeof current === 'object' && !Array.isArray(current) ? { ...current } : {};
+        for (const key of STAKE_OUTCOME_KEYS) {
+            if (!Object.prototype.hasOwnProperty.call(map, key)) map[key] = 'none';
+        }
+        row.stakeChangeByOutcome = map;
     }
     return ledger;
 }

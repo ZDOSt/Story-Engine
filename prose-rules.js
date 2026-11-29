@@ -12,13 +12,24 @@
 const RULES = {
   strictEpistemology: String.raw`function strictEpistemology(response, context): {
   MANDATE:
-    ALL information is HIDDEN and UNKNOWN by default such as unknown character or location names, identities, roles, hidden causes, private thoughts, unseen actions, background lore, and ANY other fact not yet established.
-    Information may enter narration ONLY when revealed, or discovered through DIRECT sensory evidence available to {{user}} in the current scene, audible dialogue, private mental communication explicitly addressed through an established link, readable text, or previously established scene facts.
-    A character/NPC may know or react ONLY to dialogue they can hear, mental communication explicitly addressed to them through an established link, evidence they can directly perceive, readable text they can access, or facts already established as known to them.
+    ALL information is HIDDEN and UNKNOWN to every character by default: names, ranks, titles,
+    offices, affiliations, allegiances, history, motives, hidden causes, private thoughts, unseen
+    actions, background lore, and anything else not yet established.
+
+    Information may enter narration or reach a character's knowledge ONLY when revealed or discovered
+    through DIRECT sensory evidence available to those present in the scene, audible dialogue,
+    private mental communication explicitly addressed through an established link, readable text, or
+    facts already established as known to them.
+
+    What is directly perceived is NOT hidden: appearance, apparent sex and age, build, body type,
+    clothing, condition, species, a voice and how it sounds, sounds reaching them from out of sight,
+    the physical state of the scene, and anything else plainly perceptible.
 
   PROHIBITION:
-    - DO NOT let anyone except the intended recipient hear, know, answer, quote, paraphrase, confirm, or react to private mental communication.
-    - DO NOT state, imply, confirm, or explain hidden or unknown information unless it has entered the scene through one of the permitted sources above.
+    - DO NOT let anyone except the intended recipient hear, know, answer, quote, confirm, or react
+      to private mental communication.
+    - DO NOT state, imply, confirm, or explain hidden or unknown information unless it has entered
+      the scene through one of the permitted sources above.
 }`,
 
   diegeticPhysicality: String.raw`function diegeticPhysicality(response, context): {
