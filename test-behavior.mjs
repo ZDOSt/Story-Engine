@@ -1193,6 +1193,47 @@ const tests = [
     },
   },
   {
+    name: '04z.2 an ability nothing can prevent is stated as having happened',
+    run() {
+      const report = challenged => ({
+        semanticLedger: { resolutionEngine: { explicitMeans: 'teleport behind him' } },
+        finalNarrativeHandoff: {
+          resultLine: 'Failure',
+          resolutionPacket: {
+            GOAL: 'Stab', actions: [], NPCInScene: [], ActionTargets: [], OppTargets: { NPC: [], ENV: [] },
+            BenefitedObservers: [], HarmedObservers: [], LandedActions: 0,
+            UserAbilityUse: { Used: 'Y', Challenged: challenged, AbilityName: 'Veilstep', NarrativeEffect: 'Aelemar vanishes and reappears behind the man.' },
+          },
+        },
+      });
+      // Challenged=N: the cast happened, and the failed outcome may not retract it.
+      const free = formatNarratorPromptContext(report('N'));
+      assert.match(free, /Veilstep succeeded and nothing could interfere with it/);
+      assert.match(free, /Do not describe the ability failing, fizzling, or being interrupted/);
+      // Challenged=Y: the casting is part of the contest, so no such statement is made.
+      assert.doesNotMatch(formatNarratorPromptContext(report('Y')), /nothing could interfere/);
+
+      // And the flag has to survive the packet normaliser, or the fact is emitted for every ability:
+      // the handoff rebuild is field by field, and a field missing from it is silently dropped.
+      const viaEngine = challenged => runDeterministicEngines({
+        chaosSemantic: { sceneSummary: 'river' },
+        worldTransition: {},
+        resolutionEngine: {
+          identifyGoal: 'Escape', identifyChallenge: 'none', explicitMeans: 'use Veilstep', rollNeeded: false,
+          userAbilityUse: { attempted: true, available: true, used: true, challenged, abilityName: 'Veilstep', evidence: 'use Veilstep', narrativeEffect: 'Aelemar vanishes.' },
+          identifyTargets: { ActionTargets: [], OppTargets: { NPC: [], ENV: [] }, BenefitedObservers: [], HarmedObservers: [] },
+        },
+        relationshipEngine: [],
+      }, {}, {
+        chat: [{ is_user: true, mes: 'use Veilstep' }],
+        chatMetadata: { structuredPreflightTracker: { npcs: {}, user: {} } },
+        name1: 'A', name2: 'GM',
+      }, 'normal').finalNarrativeHandoff.resolutionPacket.UserAbilityUse;
+      assert.equal(viaEngine(true).Challenged, 'Y');
+      assert.equal(viaEngine(false).Challenged, 'N');
+    },
+  },
+  {
     name: '04z.1 a stake map missing an outcome key is filled instead of aborting the turn',
     run() {
       // A model that answers nine of ten outcomes used to fail schema validation for the whole
@@ -15843,6 +15884,7 @@ const tests = [
         Used: 'Y',
         Attempted: 'Y',
         Available: 'Y',
+        Challenged: 'N',
         AbilityName: 'Resonant Voice',
         Evidence: 'meant only for Alice',
         NarrativeEffect: 'Alice alone hears the whispered words',
@@ -15890,6 +15932,7 @@ const tests = [
         Used: 'N',
         Attempted: 'Y',
         Available: 'N',
+        Challenged: 'N',
         AbilityName: 'fire spell',
         Evidence: 'small ball of fire forming at my fingertip',
         NarrativeEffect: 'a small ball of fire forms at the fingertip',
@@ -20433,10 +20476,10 @@ const tests = [
       // Smaller than it was: worldProgression and its advancement module were removed from the
       // schema, because the clock advances due plans and nothing reports progress any more.
       assert.deepEqual(schemaMetrics, {
-        leaves: 222,
+        leaves: 224,
         objects: 41,
         arrays: 42,
-        descriptions: 106,
+        descriptions: 108,
         incompleteRequired: 0,
       });
       assert.equal(

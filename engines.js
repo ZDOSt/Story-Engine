@@ -54,8 +54,11 @@ function ResolutionEngine(input) {
     rule: Attempted=Y when input explicitly names or clearly describes attempting an active {{user}} ability/spell/supernatural effect
     rule: Available=Y only if that ability/spell exists in active character/persona/lore/context
     rule: Used=Y only when Attempted=Y and Available=Y
-    rule: abilities can make fictional methods possible, but never change rollNeeded, challengeType, dice, stats, margins, actionUnits, damage, or outcome
-    return {Attempted, Available, Used, AbilityName, Evidence, NarrativeEffect, NoEffectReason, MechanicalScope:flavor_only_no_bonus}
+    rule: Challenged=Y only when the effect targets a living creature that is aware and able to resist it, someone within range can interfere by melee/ranged/magical attack, {{user}} is constrained or restrained, a separate effect suppresses it, or it cannot reach its object
+    rule: Challenged=N means the casting is not in doubt. It happens, whatever the action's outcome turns out to be
+    rule: a failed roll with Challenged=N fails what the attempt achieved, never the casting
+    rule: either way the ability never changes challengeType, dice, stats, margins, actionUnits, damage, or outcome
+    return {Attempted, Available, Used, Challenged, AbilityName, Evidence, NarrativeEffect, NoEffectReason, MechanicalScope:flavor_only_no_bonus}
 
   itemUse(input, challenge, context):
     policy: SEMANTIC-INTERPRETATION, DETERMINISTIC-SOURCE-VERIFICATION
@@ -127,6 +130,7 @@ function ResolutionEngine(input) {
     rule: boundaryBreak=Y is a fresh unresolved stake unless deterministic code suppresses it for B4 warning grace
     rule: stealth-style action requires a specific established living detector; without one, return N unless a separate non-stealth obstacle creates stakes
     rule: saved disposition never suppresses separate combat, pursuit, bargaining, materially new deception, resources, secrets, stealth against a detector, or environmental obstacles
+    rule: pursuit is not a stake by itself when the attempt needs nothing from the world to succeed: if UserAbilityUse.Used=Y and Challenged=N, the ability bypasses the obstacle and rollNeeded=N
     return Y|N
 
   challengeType(input, finalGoal, challenge, rollNeeded, context):

@@ -1632,6 +1632,7 @@ function promptLooksIsekai(prompt = '') {
 function formatNarrativeFacts({ summary, handoff, resolution, ledger, options = {} }) {
     const facts = [
         ['sceneContinuity', narrativeSceneContinuityFact()],
+        ['abilityResolved', narrativeAbilityResolvedFact(resolution.UserAbilityUse)],
         ['attemptedActions', narrativeAttemptedActions(resolution, summary)],
         ['attemptedActionResults', narrativeAttemptedActionResults(resolution)],
         ['npcAggressionResult', narrativeNpcAggressionResultFact(resolution, handoff)],
@@ -3197,6 +3198,18 @@ function normalizeAbilityUseObject(value = {}) {
         noEffectReason: attempted && !available && !isNoneText(noEffectReason) ? noEffectReason : '(none)',
         mechanicalScope: 'flavor_only_no_bonus',
     };
+}
+
+// When nothing could prevent an ability, it happened - and a failed action must not be narrated as a
+// failed casting. This states the cast, so the outcome line can fail only what the attempt achieved.
+function narrativeAbilityResolvedFact(abilityUse = {}) {
+    const used = String(abilityUse?.Used ?? abilityUse?.used ?? '').trim().toUpperCase() === 'Y';
+    const challenged = String(abilityUse?.Challenged ?? abilityUse?.challenged ?? '').trim().toUpperCase() === 'Y';
+    if (!used || challenged) return '';
+    const name = String(abilityUse?.AbilityName ?? abilityUse?.abilityName ?? '').trim();
+    const effect = String(abilityUse?.NarrativeEffect ?? abilityUse?.narrativeEffect ?? '').trim();
+    const label = name && !isNoneText(name) ? name : 'The ability';
+    return `${label} succeeded and nothing could interfere with it. ${effect && !isNoneText(effect) ? `${effect} ` : ''}This cannot be retracted by the outcome of the action: if the attempt failed, the failure belongs to what it tried to achieve, not to the casting. Do not describe the ability failing, fizzling, or being interrupted.`;
 }
 
 function userAbilityUseSummary(value = {}) {

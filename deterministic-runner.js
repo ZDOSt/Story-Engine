@@ -3758,8 +3758,12 @@ function normalizeUserAbilityUseForHandoff(value = {}) {
     const evidence = String(source.evidence ?? source.Evidence ?? '').trim();
     const narrativeEffect = String(source.narrativeEffect ?? source.NarrativeEffect ?? '').trim();
     const noEffectReason = String(source.noEffectReason ?? source.NoEffectReason ?? '').trim();
+    // Whether anything could prevent the casting. Surfaced because the narrator fact needs it: a
+    // failed action must not be narrated as a failed casting, and that can only be decided here.
+    const challenged = bool(source.challenged ?? source.Challenged);
     return {
         Used: used ? 'Y' : 'N',
+        Challenged: challenged ? 'Y' : 'N',
         Attempted: attempted ? 'Y' : 'N',
         Available: attempted && available ? 'Y' : 'N',
         AbilityName: attempted && isReal(abilityName) ? abilityName : NONE,

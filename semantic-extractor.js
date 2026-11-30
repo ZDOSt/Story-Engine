@@ -1933,6 +1933,7 @@ function buildSemanticPreflightSchema() {
             userAbilityUse: object({
                 attempted: boolean('Y when the latest user input explicitly names or implicitly describes an attempted ability/spell/supernatural effect through trigger, delivery method, or desired effect.'),
                 available: boolean('Y only when the attempted ability/spell exists in active user/persona abilities or spells from context.'),
+                challenged: boolean('Y only when the effect can be prevented or contested: it targets a living creature aware and able to resist, someone in range can interfere by melee, ranged, or magical attack, the user is constrained or restrained, a separate effect suppresses it, or it cannot reach its object. N when nothing can interfere: the ability simply works.'),
                 abilityName: string(),
                 evidence: string(),
                 narrativeEffect: string(),
@@ -1964,6 +1965,7 @@ function buildSemanticPreflightSchema() {
             actionUnits: array(actionUnit, 3, undefined, 'Only semantic source for mechanically counted actions. Non-combat returns exactly one A1 unit. Combat returns one unit per explicit discrete attack/effect, capped at three.'),
             environmentDifficultyTier: enumString(ENVIRONMENT_DIFFICULTY_TIERS, 'Semantic environmental opposition tier only when challengeType=environment and OppTargets.ENV has a non-living obstacle or condition that makes the goal fail-able. Use easy/trivial, average, hard, or extreme; set none otherwise.'),
             activeHostileThreat: boolean(),
+            pursuitInProgress: boolean('Y only when something is actively chasing or closing on the user: following with intent, closing the distance, cutting off escape, or driving them from cover. N for watching, growling, holding ground, or following without closing.'),
             genStats: generatedStatsSeed,
         }),
         relationshipEngine: array(relationship, 20),
@@ -3959,6 +3961,7 @@ function validateRawLedgerContract(ledger, raw) {
     if (!Array.isArray(ledger?.resolutionEngine?.actionUnits)) missing.push('resolutionEngine.actionUnits');
     if (!ENVIRONMENT_DIFFICULTY_TIERS.includes(ledger?.resolutionEngine?.environmentDifficultyTier)) missing.push('resolutionEngine.environmentDifficultyTier');
     if (typeof ledger?.resolutionEngine?.activeHostileThreat !== 'boolean') missing.push('resolutionEngine.activeHostileThreat:boolean');
+    if (typeof ledger?.resolutionEngine?.pursuitInProgress !== 'boolean') missing.push('resolutionEngine.pursuitInProgress:boolean');
     if (Object.prototype.hasOwnProperty.call(ledger?.resolutionEngine || {}, 'primaryOppTarget')) missing.push('forbidden extra field resolutionEngine.primaryOppTarget');
     if (Object.prototype.hasOwnProperty.call(ledger?.resolutionEngine || {}, 'primaryOpposition')) missing.push('forbidden extra field resolutionEngine.primaryOpposition');
     if (!Array.isArray(ledger?.relationshipEngine)) missing.push('relationshipEngine');
@@ -5239,6 +5242,7 @@ function normalizeLedger(ledger, options = {}) {
         options.pendingBoundarySnapshot,
     );
     ledger.resolutionEngine.activeHostileThreat = toBoolean(ledger.resolutionEngine.activeHostileThreat, false);
+    ledger.resolutionEngine.pursuitInProgress = toBoolean(ledger.resolutionEngine.pursuitInProgress, false);
     ledger.resolutionEngine.harmMode = normalizeHarmMode(ledger.resolutionEngine.harmMode, ledger.resolutionEngine);
     ledger.resolutionEngine.actionCount = deriveActionMarkersFromUnits(
         ledger.resolutionEngine.actionUnits,
@@ -6196,6 +6200,7 @@ function validateNormalizedLedger(ledger, raw) {
     if (!ENVIRONMENT_DIFFICULTY_TIERS.includes(ledger.resolutionEngine?.environmentDifficultyTier)) missing.push('resolutionEngine.environmentDifficultyTier');
     if (![0, 4, 8, 12].includes(ledger.resolutionEngine?.environmentDifficulty)) missing.push('resolutionEngine.environmentDifficulty');
     if (typeof ledger.resolutionEngine?.activeHostileThreat !== 'boolean') missing.push('resolutionEngine.activeHostileThreat:boolean');
+    if (typeof ledger.resolutionEngine?.pursuitInProgress !== 'boolean') missing.push('resolutionEngine.pursuitInProgress:boolean');
     if (Object.prototype.hasOwnProperty.call(ledger.resolutionEngine || {}, 'primaryOppTarget')) missing.push('forbidden extra field resolutionEngine.primaryOppTarget');
     if (Object.prototype.hasOwnProperty.call(ledger.resolutionEngine || {}, 'primaryOpposition')) missing.push('forbidden extra field resolutionEngine.primaryOpposition');
     if (!Array.isArray(ledger.relationshipEngine)) missing.push('relationshipEngine');
