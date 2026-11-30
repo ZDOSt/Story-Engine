@@ -189,6 +189,7 @@ function buildReadableDeterministicDebug(handoff) {
         'resolutionPacket.LandedActions=' + valueOrNone(resolution.LandedActions),
         'resolutionPacket.CounterPotential=' + valueOrNone(resolution.CounterPotential),
         'resolutionPacket.activeHostileThreat=' + valueOrNone(resolution.activeHostileThreat),
+        'resolutionPacket.pursuitInProgress=' + String(Boolean(resolution.pursuitInProgress)),
         'resolutionPacket.UserImpairment=' + inline(resolution.UserImpairment ?? {}),
         'resolutionPacket.NPCImpairment=' + inline(resolution.NPCImpairment ?? {}),
         'resolutionPacket.EquipmentDefense=' + inline(resolution.EquipmentDefense ?? {}),
@@ -314,6 +315,7 @@ function formatMechanicsResultList(summary, resolution, handoff = {}, ledger = {
         ['resolution.targets', summary.targets],
         ['resolution.NPCAwareOfUser', list(resolution.NPCAwareOfUser)],
         ['resolution.activeHostileThreat', valueOrNone(resolution.activeHostileThreat)],
+        ['resolution.pursuitInProgress', String(Boolean(resolution.pursuitInProgress))],
         ['resolution.UserAbilityUse', userAbilityUseSummary(resolution.UserAbilityUse)],
         ['resolution.ItemUse', itemUseSummary(resolution.ItemUse)],
         ['resolution.LootSearch', inline(resolution.LootSearch ?? {})],
@@ -3197,6 +3199,9 @@ function normalizeAbilityUseObject(value = {}) {
         narrativeEffect: attempted && !isNoneText(narrativeEffect) ? narrativeEffect : '(none)',
         noEffectReason: attempted && !available && !isNoneText(noEffectReason) ? noEffectReason : '(none)',
         mechanicalScope: 'flavor_only_no_bonus',
+        challenged: ['Y', 'YES', 'TRUE'].includes(String(source.Challenged ?? source.challenged ?? '').trim().toUpperCase())
+            || source.Challenged === true
+            || source.challenged === true,
     };
 }
 
@@ -3218,7 +3223,7 @@ function userAbilityUseSummary(value = {}) {
     if (!ability.available) {
         return `unavailable ability/spell attempt: ${ability.abilityName}; evidence:${ability.evidence}; attemptedEffect:${ability.narrativeEffect}; noEffectReason:${ability.noEffectReason}; scope:${ability.mechanicalScope}`;
     }
-    return `${ability.abilityName}; evidence:${ability.evidence}; effect:${ability.narrativeEffect}; scope:${ability.mechanicalScope}`;
+    return `${ability.abilityName}; evidence:${ability.evidence}; effect:${ability.narrativeEffect}; challenged:${ability.challenged ? 'Y' : 'N'}; scope:${ability.mechanicalScope}`;
 }
 
 function userAbilityUseGuide(value = {}) {
