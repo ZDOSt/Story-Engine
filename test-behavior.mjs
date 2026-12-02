@@ -21709,7 +21709,8 @@ const tests = [
       assert.match(contractIsekai, /Narrate ONLY what surrounds \{\{user\}\}\./);
       // The Earth side is grounded once, above every seed. The seeds used to say "brief" or say
       // nothing, so the crossing arrived before {{user}} had anywhere to be pulled from.
-      assert.match(contractIsekai, /Before the crossing, the Earth side MUST show scene details: who is there, what they are doing,/);
+      assert.match(contractIsekai, /Before the crossing, the Earth side MUST show: Who is there, what they are doing, and how they/);
+      assert.match(contractIsekai, /react\. This includes \{\{user\}\}\./);
       assert.match(contractIsekai, /Make the scene feel lived in and ordinary\./);
       // And the crossing is the one dramatic event, witnessed while it happens.
       assert.match(contractIsekai, /THE CROSSING is the one dramatic event in the opening\./);
