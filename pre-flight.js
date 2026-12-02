@@ -1443,8 +1443,9 @@ function renderIsekaiOpeningSeed(seed = null) {
         // The one requirement the seeds used to argue against: five of the forty-one transitions said
         // "brief", and the rest said nothing at all, so the Earth side was cut to a clause and the
         // crossing landed before {{user}} had anywhere to be pulled from.
-        'Before the crossing, the Earth side MUST show: Who is there, what they are doing, and how they',
-        'react. This includes {{user}}. Make the scene feel lived in and ordinary.',
+        'Before the crossing, {{user}} is an active participant in the Earth scene. Show who is there, what',
+        'they are doing, and how they react. This is an isekai opening: an ordinary life interrupted into',
+        'another world. Make the scene feel lived in and ordinary.',
         '',
         // The pair to the block above: one says make it ordinary, this says break it without
         // warning. It names the human reaction rather than the spectacle, because the objects
